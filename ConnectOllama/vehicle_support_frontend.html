@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vehicle Support Frontend</title>
+    <style>
+      :root{
+        --bg:#f4f7fb; --card:#ffffff; --accent:#0b69ff; --muted:#6b7280;
+      }
+      *{box-sizing:border-box}
+      body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, 'Helvetica Neue', Arial; margin: 0; background: var(--bg); color:#0f172a; }
+      .container{max-width:980px;margin:36px auto;padding:24px}
+      header{display:flex;align-items:center;gap:16px}
+      h1{margin:0;font-size:1.6rem}
+      .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+      label{display:block;margin-bottom:8px;font-weight:600;color:var(--muted)}
+      textarea { width: 100%; padding:12px;border-radius:8px;border:1px solid #e6eef8; min-height:120px; resize:vertical; font-size:0.98rem }
+      .controls { display:flex; gap:8px; margin-top:12px; align-items:center }
+      button{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600}
+      button.secondary{background:#eef2ff;color:var(--accent)}
+      button:disabled{opacity:0.6;cursor:not-allowed}
+      select { padding:8px;border-radius:8px;border:1px solid #e6eef8 }
+      .result { margin-top:16px; padding:18px; border-radius:10px; background:linear-gradient(180deg,#fff,#fbfdff); }
+      pre { white-space:pre-wrap; word-wrap:break-word; background:#0b1220;color:#e6eef3;padding:12px;border-radius:8px;overflow:auto }
+      h3,h4{margin:8px 0}
+      ul{margin:6px 0 12px 18px}
+      .status{color:var(--muted);margin-left:6px}
+
+      /* loading overlay */
+      .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,0.35);z-index:999;backdrop-filter:blur(2px)}
+      .spinner{width:56px;height:56px;border-radius:999px;border:6px solid rgba(255,255,255,0.18);border-top-color:var(--accent);animation:spin 1s linear infinite}
+      @keyframes spin{to{transform:rotate(360deg)}}
+
+      @media (max-width:720px){.container{margin:16px;padding:12px}}
+    </style>
+  </head>
+  <body>
+    <h1>Vehicle Support — Frontend</h1>
+
+    <label for="issue">Describe the vehicle issue</label>
+    <textarea id="issue" rows="6" placeholder="e.g. Engine overheating while driving uphill"></textarea>
+
+    <div class="controls">
+      <button id="analyze">Analyze</button>
+      <select id="samples"><option>Loading samples...</option></select>
+      <button id="useSample">Use sample</button>
+      <span id="status" style="margin-left:8px;color:#666"></span>
+    </div>
+
+    <div id="output" class="result card" style="display:none">
+      <h3>Latest Response</h3>
+      <div id="parsed"></div>
+      <h4>Raw Output</h4>
+      <pre id="raw"></pre>
+    </div>
+
+    <div id="loadingOverlay" class="overlay" style="display:none">
+      <div style="text-align:center;color:white">
+        <div class="spinner"></div>
+        <div style="margin-top:12px">Analyzing — please wait...</div>
+      </div>
+    </div>
+
+    <script>
+      const API_BASE = 'http://127.0.0.1:8000';
+
+      async function fetchSamples(){
+        try{
+          const res = await fetch(`${API_BASE}/samples`);
+          const data = await res.json();
+          const sel = document.getElementById('samples');
+          sel.innerHTML = '';
+          const none = document.createElement('option'); none.text = '(none)'; sel.add(none);
+          for(const s of data.samples){
+            const o = document.createElement('option'); o.text = s; sel.add(o);
+          }
+        }catch(err){
+          console.error('samples error', err);
+          const sel = document.getElementById('samples'); sel.innerHTML = '<option>(samples unavailable)</option>';
+        }
+      }
+
+      function setLoading(on){
+        const overlay = document.getElementById('loadingOverlay');
+        const analyzeBtn = document.getElementById('analyze');
+        const useBtn = document.getElementById('useSample');
+        const samples = document.getElementById('samples');
+        const issue = document.getElementById('issue');
+        if(on){
+          overlay.style.display = 'flex';
+          analyzeBtn.disabled = true; useBtn.disabled = true; samples.disabled = true; issue.disabled = true;
+        } else {
+          overlay.style.display = 'none';
+          analyzeBtn.disabled = false; useBtn.disabled = false; samples.disabled = false; issue.disabled = false;
+        }
+      }
+
+      async function analyze(){
+        const issue = document.getElementById('issue').value.trim();
+        if(!issue){ alert('Please enter an issue or pick a sample.'); return; }
+        setLoading(true);
+        try{
+          const res = await fetch(`${API_BASE}/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ issue })
+          });
+
+          if(!res.ok){
+            const err = await res.text();
+            throw new Error(`Server error: ${res.status} ${err}`);
+          }
+
+          const data = await res.json();
+          displayResult(data);
+        }catch(e){
+          document.getElementById('parsed').innerHTML = '';
+          document.getElementById('raw').textContent = `Error: ${e}`;
+          // show output section on error so user can see the message
+          document.getElementById('output').style.display = 'block';
+        }finally{
+          setLoading(false);
+        }
+      }
+
+      function displayResult(data){
+        // reveal output section when there's a response
+        document.getElementById('output').style.display = 'block';
+        const parsed = data.parsed;
+        const parsedDiv = document.getElementById('parsed');
+        parsedDiv.innerHTML = '';
+
+        if(parsed){
+          const fields = [
+            ['Issue Category', parsed.issue_category],
+            ['Severity', parsed.severity]
+          ];
+          for(const [k,v] of fields){
+            const p = document.createElement('p'); p.innerHTML = `<strong>${k}:</strong> ${v || 'N/A'}`; parsedDiv.appendChild(p);
+          }
+
+          const listSections = [ ['Possible Causes', parsed.possible_causes], ['Immediate Actions', parsed.immediate_actions], ['Visit Service Center When', parsed.visit_service_center_when] ];
+          for(const [title, arr] of listSections){
+            const h = document.createElement('h4'); h.textContent = title; parsedDiv.appendChild(h);
+            const ul = document.createElement('ul');
+            (arr||[]).forEach(i => { const li = document.createElement('li'); li.textContent = i; ul.appendChild(li); });
+            parsedDiv.appendChild(ul);
+          }
+
+          const msg = document.createElement('h4'); msg.textContent = 'Customer Message'; parsedDiv.appendChild(msg);
+          const pmsg = document.createElement('p'); pmsg.textContent = parsed.customer_message || ''; parsedDiv.appendChild(pmsg);
+
+        } else {
+          parsedDiv.innerHTML = '<em>Model returned non-JSON structured output.</em>';
+        }
+
+        document.getElementById('raw').textContent = data.raw || '';
+      }
+
+      document.getElementById('analyze').addEventListener('click', analyze);
+      document.getElementById('useSample').addEventListener('click', ()=>{
+        const sel = document.getElementById('samples');
+        if(sel.value && sel.value !== '(none)') document.getElementById('issue').value = sel.value;
+      });
+
+      // load samples on start
+      fetchSamples();
+    </script>
+  </body>
+</html>
