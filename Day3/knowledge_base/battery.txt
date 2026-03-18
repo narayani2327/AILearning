@@ -1,0 +1,13 @@
+Battery and electrical system guidance
+
+Common failure modes:
+- Dead battery: vehicle does not crank or cranks slowly; headlights dim.
+- Corroded terminals: high resistance, intermittent starting problems.
+- Alternator failure: battery drains while driving, warning lights may illuminate.
+
+Quick checks:
+- Measure battery voltage at rest (should be ~12.6V).
+- Inspect battery terminals for corrosion and tightness.
+- Check for clicking sounds during start (starter/solenoid symptoms).
+
+Safety: Always disconnect the negative terminal first when working on the battery and wear eye protection.
